@@ -56,14 +56,6 @@ object-assign
  * Copyright 2015-2018 Igor Bezkrovnyi
  * All rights reserved. (MIT Licensed)
  *
- * helper.ts - part of Image Quantization Library
- */
-
-/**
- * @preserve
- * Copyright 2015-2018 Igor Bezkrovnyi
- * All rights reserved. (MIT Licensed)
- *
  * hueStatistics.ts - part of Image Quantization Library
  */
 
