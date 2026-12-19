@@ -9,6 +9,7 @@
     "@testing-library/user-event": "^12.1.10",
     "core-js": "2",
     "file-saver": "^2.0.5",
+    "gifenc": "^1.0.3",
     "image-q": "^2.1.2",
     "jszip": "^3.6.0",
     "pica": "^6.1.1",

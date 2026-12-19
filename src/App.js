@@ -22,6 +22,8 @@ function App() {
           <br/>
           If the resized image exceeds Twitch's size limit of 25KB, this site will attempt to compress it.
           <br/>
+          Animated images (GIF, APNG, WebP) are converted into animated GIF emotes within Twitch's limits of 60 frames and 512KB. Badges use the first frame.
+          <br/>
           Image processing is done in your browser. Your image never leaves your device.
         </p>
       </div>
