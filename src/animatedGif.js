@@ -37,33 +37,55 @@ export async function openAnimation(file) {
 }
 
 /**
- * Decodes every frame of an animation, calling onFrame(videoFrame, index, keptCount) for each
- * frame that is kept. At most ANIMATED_MAX_FRAMES frames are kept, spread evenly over the
- * animation. Returns the delay in milliseconds of each kept frame, with the time of dropped
- * frames added to the kept frame shown before them.
+ * Reduces a list of frames ({ delay, ... }) to at most maxFrames by dropping frames and adding
+ * their time to the frame shown before them. Each step drops the frame that leaves the shortest
+ * combined delay, so quick in-between frames go first and frames that are held on screen, which
+ * are usually the key poses, are kept. Returns a new list of new frame objects.
+ */
+export function reduceFrames(frames, maxFrames) {
+  const reduced = frames.map(frame => ({ ...frame }));
+  while (reduced.length > Math.max(1, maxFrames)) {
+    let dropIndex = 1;
+    let shortest = Infinity;
+    for (let i = 1; i < reduced.length; i++) {
+      const combined = reduced[i - 1].delay + reduced[i].delay;
+      if (combined < shortest) {
+        shortest = combined;
+        dropIndex = i;
+      }
+    }
+    reduced[dropIndex - 1].delay = shortest;
+    reduced.splice(dropIndex, 1);
+  }
+  return reduced;
+}
+
+/**
+ * Decodes an animation, calling onFrame(videoFrame, index, keptCount) for each frame that is
+ * kept. At most ANIMATED_MAX_FRAMES frames are kept. Returns the delay in milliseconds of each
+ * kept frame, including the time of any dropped frames that followed it.
  */
 export async function decodeFrames(decoder, onFrame) {
   const frameCount = decoder.tracks.selectedTrack.frameCount;
-  const keptCount = Math.min(frameCount, ANIMATED_MAX_FRAMES);
-  const delays = [];
+  // Frame delays are only known once a frame is decoded, so read them all before choosing
+  // which frames to keep.
+  const allFrames = [];
   for (let i = 0; i < frameCount; i++) {
     const { image } = await decoder.decode({ frameIndex: i });
-    const delay = image.duration ? image.duration / 1000 : DEFAULT_FRAME_DELAY_MS;
-    const slot = Math.floor(i * keptCount / frameCount);
+    allFrames.push({ index: i, delay: image.duration ? image.duration / 1000 : DEFAULT_FRAME_DELAY_MS });
+    image.close();
+  }
+  const kept = reduceFrames(allFrames, ANIMATED_MAX_FRAMES);
+  for (let i = 0; i < kept.length; i++) {
+    const { image } = await decoder.decode({ frameIndex: kept[i].index });
     try {
-      if (slot === delays.length) {
-        delays.push(delay);
-        await onFrame(image, slot, keptCount);
-      }
-      else {
-        delays[delays.length - 1] += delay;
-      }
+      await onFrame(image, i, kept.length);
     }
     finally {
       image.close();
     }
   }
-  return delays;
+  return kept.map(frame => frame.delay);
 }
 
 /**
@@ -169,15 +191,6 @@ export function encodeGif(frames, size, maxColors) {
   return gif.bytes();
 }
 
-function halveFrames(frames) {
-  const halved = [];
-  for (let i = 0; i < frames.length; i += 2) {
-    const next = frames[i + 1];
-    halved.push({ data: frames[i].data, delay: frames[i].delay + (next ? next.delay : 0) });
-  }
-  return halved;
-}
-
 /**
  * Encodes frames into a GIF of at most maxBytes, first by using fewer colors and then by
  * dropping frames. onPass(passNumber) is called before each attempt after the first.
@@ -199,7 +212,7 @@ export async function encodeGifWithinLimit(frames, size, maxBytes, onPass) {
       colors /= 2;
     }
     else if (frames.length > 2) {
-      frames = halveFrames(frames);
+      frames = reduceFrames(frames, Math.ceil(frames.length / 2));
       colors = 256;
     }
     else {
